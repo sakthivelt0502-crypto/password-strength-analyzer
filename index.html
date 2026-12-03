@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Strength Analyzer</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; padding: 28px 16px;
+    font-family: Arial, Helvetica, sans-serif;
+    background: linear-gradient(135deg, #eaf1ff, #f7f4ff);
+    color: #172033; display: flex; justify-content: center; align-items: center;
+  }
+  .card {
+    width: 100%; max-width: 560px; background: #fff; padding: 30px;
+    border-radius: 20px; box-shadow: 0 14px 40px rgba(31, 48, 91, .12);
+  }
+  h1 { margin: 0 0 8px; font-size: 27px; }
+  .subtitle { color: #68738a; margin: 0 0 24px; line-height: 1.5; }
+  label { display: block; font-weight: 700; margin-bottom: 9px; }
+  .input-row { display: flex; gap: 8px; }
+  input {
+    flex: 1; min-width: 0; padding: 14px; border: 1px solid #cbd4e3;
+    border-radius: 10px; font-size: 16px; outline: none;
+  }
+  input:focus { border-color: #3867e8; box-shadow: 0 0 0 3px #3867e822; }
+  button {
+    border: 0; border-radius: 10px; padding: 12px 16px; cursor: pointer;
+    font-weight: 700; background: #285fe8; color: white;
+  }
+  button.secondary { background: #edf2ff; color: #2853bf; }
+  .meter { height: 10px; background: #e9edf4; border-radius: 20px; margin: 20px 0 8px; overflow: hidden; }
+  .bar { height: 100%; width: 0; background: #d94b4b; transition: width .25s, background .25s; }
+  .status { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  #strength { font-weight: 800; }
+  #score { color: #68738a; font-size: 14px; }
+  h2 { font-size: 18px; margin: 25px 0 12px; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { padding: 9px 0; border-bottom: 1px solid #eef1f6; color: #657087; }
+  li.pass { color: #16834b; }
+  li::before { content: "○"; display: inline-block; width: 24px; font-weight: bold; }
+  li.pass::before { content: "✓"; }
+  .suggestion { margin-top: 18px; padding: 14px; background: #f5f7fc; border-radius: 12px; line-height: 1.5; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+  .privacy { color: #778198; font-size: 12px; margin: 20px 0 0; line-height: 1.5; }
+  @media (max-width: 430px) {
+    .card { padding: 22px 18px; }
+    .input-row { flex-wrap: wrap; }
+    .input-row input { flex-basis: 100%; }
+  }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>🔐 Password Strength Analyzer</h1>
+  <p class="subtitle">Check your password's strength and learn how to make it safer.</p>
+
+  <label for="password">Enter a password</label>
+  <div class="input-row">
+    <input id="password" type="password" placeholder="Type a password to analyze" autocomplete="off" spellcheck="false">
+    <button class="secondary" id="toggle" type="button">Show</button>
+  </div>
+
+  <div class="meter"><div class="bar" id="bar"></div></div>
+  <div class="status"><span id="strength">Not checked</span><span id="score">0 / 100</span></div>
+
+  <h2>Security checklist</h2>
+  <ul>
+    <li id="length">At least 12 characters</li>
+    <li id="upper">Contains an uppercase letter (A–Z)</li>
+    <li id="lower">Contains a lowercase letter (a–z)</li>
+    <li id="number">Contains a number (0–9)</li>
+    <li id="symbol">Contains a special character</li>
+    <li id="unique">Uses a variety of characters</li>
+  </ul>
+
+  <div class="suggestion" id="advice">Enter a password to see its strength and suggestions.</div>
+  <div class="actions">
+    <button id="generate" type="button">Generate strong example</button>
+    <button class="secondary" id="clear" type="button">Clear</button>
+  </div>
+  <p class="privacy">Privacy: analysis happens in this browser only. This page does not send or save the password. Avoid entering a password you currently use for an important account.</p>
+</main>
+
+<script>
+const passwordInput = document.getElementById('password');
+const checks = {
+  length: p => p.length >= 12,
+  upper: p => /[A-Z]/.test(p),
+  lower: p => /[a-z]/.test(p),
+  number: p => /[0-9]/.test(p),
+  symbol: p => /[^A-Za-z0-9]/.test(p),
+  unique: p => new Set(p).size >= Math.min(8, p.length) && p.length > 0
+};
+
+function analyze() {
+  const p = passwordInput.value;
+  if (!p) {
+    Object.keys(checks).forEach(key => document.getElementById(key).classList.remove('pass'));
+    document.getElementById('bar').style.width = '0%';
+    document.getElementById('strength').textContent = 'Not checked';
+    document.getElementById('score').textContent = '0 / 100';
+    document.getElementById('advice').textContent = 'Enter a password to see its strength and suggestions.';
+    return;
+  }
+
+  let score = 0;
+  const points = { length: 25, upper: 15, lower: 15, number: 15, symbol: 15, unique: 15 };
+  const failed = [];
+  for (const [key, test] of Object.entries(checks)) {
+    const passed = test(p);
+    document.getElementById(key).classList.toggle('pass', passed);
+    if (passed) score += points[key];
+    else failed.push(key);
+  }
+  // Reward longer passwords, capped at the maximum score.
+  if (p.length >= 16) score = Math.min(100, score + 5);
+  score = Math.min(100, score);
+
+  let label, color;
+  if (score < 40) { label = 'Weak'; color = '#d94b4b'; }
+  else if (score < 75) { label = 'Medium'; color = '#e5a126'; }
+  else { label = 'Strong'; color = '#1c9b62'; }
+
+  document.getElementById('bar').style.width = score + '%';
+  document.getElementById('bar').style.background = color;
+  document.getElementById('strength').textContent = label;
+  document.getElementById('strength').style.color = color;
+  document.getElementById('score').textContent = score + ' / 100';
+
+  const tips = [];
+  if (p.length < 12) tips.push('Use at least 12 characters.');
+  if (!checks.upper(p) || !checks.lower(p)) tips.push('Mix uppercase and lowercase letters.');
+  if (!checks.number(p)) tips.push('Add a number.');
+  if (!checks.symbol(p)) tips.push('Add a special character such as !, @ or #.');
+  if (!checks.unique(p)) tips.push('Use a wider variety of characters and avoid repeated characters.');
+  document.getElementById('advice').textContent = tips.length
+    ? 'Suggestions: ' + tips.join(' ')
+    : 'Great work! This password meets all the checks. A longer, unique passphrase is even better.';
+}
+
+document.getElementById('toggle').addEventListener('click', () => {
+  const hidden = passwordInput.type === 'password';
+  passwordInput.type = hidden ? 'text' : 'password';
+  document.getElementById('toggle').textContent = hidden ? 'Hide' : 'Show';
+});
+passwordInput.addEventListener('input', analyze);
+document.getElementById('clear').addEventListener('click', () => {
+  passwordInput.value = '';
+  passwordInput.type = 'password';
+  document.getElementById('toggle').textContent = 'Show';
+  analyze();
+  passwordInput.focus();
+});
+
+document.getElementById('generate').addEventListener('click', () => {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*?';
+  const random = new Uint32Array(20);
+  crypto.getRandomValues(random);
+  let result = '';
+  for (let i = 0; i < random.length; i++) result += alphabet[random[i] % alphabet.length];
+  passwordInput.value = result;
+  passwordInput.type = 'text';
+  document.getElementById('toggle').textContent = 'Hide';
+  analyze();
+});
+</script>
+</body>
+</html>
